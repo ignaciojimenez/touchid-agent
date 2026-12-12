@@ -83,6 +83,48 @@ The break-glass key:
 Document the break-glass key's existence and scope in your access
 register so it is not mistaken for an unauthorized key.
 
+## Signing refused with no prompt
+
+**Symptom.** Every request fails at once with `agent refused operation`
+(`git commit -S`, `git fetch`, `ssh`) and no Touch ID prompt appears. Typical
+in an unattended session: a script or coding agent keeps working after the
+screen has locked.
+
+**Cause.** The screen is locked. Keys are created
+`kSecAttrAccessibleWhenUnlockedThisDeviceOnly` (`secureenclave.swift`), so the
+Secure Enclave refuses to sign while the Mac is locked, and it does so without
+UI: CryptoKit returns `errSecInteractionNotAllowed`
+(`Code=-25308 "unable to sign digest"`, `AKSError=-536870174`) at once. The
+screensaver or display sleep locks the screen when "require password" is set
+to immediately. Nothing in the agent times out: there is no approval cache to
+expire, and the launchd idle exit (10 minutes) restarts the process with no
+state to lose.
+
+**Confirm.**
+
+```bash
+# reason=mac_locked on the failed records
+jq -r 'select(.success == false) | .ts + "  " + (.reason // "-") + "  " + .error[0:60]' \
+  ~/Library/Logs/touchid-agent-audit.log | tail -20
+
+# Screen lock and unlock times, to line up with the failures
+log show --style compact --last 1d --predicate \
+  'process == "loginwindow" AND eventMessage CONTAINS "setScreenIsLocked:]_block_invoke | enter, setting to"'
+```
+
+`setting to 1` is a lock and `setting to 0` an unlock. Audit `ts` is UTC; `log
+show` prints local time. Records written before the `reason` field existed show
+`-`; for those, `Code=-25308` in `error` means the same thing.
+
+**Recovery.** Unlock the Mac. The next request prompts normally. Running
+`ssh -T git@github.com` by hand "fixes" it only because you unlocked the Mac to
+type it.
+
+**Not a fix.** Making keys usable while locked would need a weaker
+accessibility class, and Touch ID still cannot be shown over the lock screen.
+Keeping the screen unlocked while unattended trades this refusal for an
+unlocked, unattended Mac. The agent does neither.
+
 ## Other known LAError outcomes
 
 | Error                                | What happened                            | Recovery |
@@ -91,10 +133,12 @@ register so it is not mistaken for an unauthorized key.
 | `biometryNotAvailable` (LAError -6)  | Mac has no Touch ID hardware             | Use a `-no-touch` key, or run on a Touch-ID-equipped Mac. |
 | `biometryNotEnrolled` (LAError -7)   | No fingerprints enrolled                 | System Settings → Touch ID & Password → Add Fingerprint. |
 | `biometryLockout` (LAError -8)       | Too many failed attempts                 | See above. |
-| `passcodeNotSet` (LAError -4)        | No login password                        | Set a password (Touch ID is gated behind a password). |
+| `passcodeNotSet` (LAError -5)        | No login password                        | Set a password (Touch ID is gated behind a password). |
+| `errSecInteractionNotAllowed` (-25308) | Mac locked; no prompt possible         | Unlock the Mac. See [above](#signing-refused-with-no-prompt). |
 
 `classifySignError()` in `main.go` maps each of these to an actionable
-message before the agent surfaces them.
+message and a `reason` token before the agent surfaces them. The README lists
+every token.
 
 ## Agent crash or socket missing
 

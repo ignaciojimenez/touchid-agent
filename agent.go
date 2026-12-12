@@ -185,25 +185,22 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 	debugf("Sign: matched key %s (touch=%v, peer=%s pid=%d)", matched.Label, matched.RequireTouch, peer.Path, peer.PID)
 
 	if err := a.policy.CheckCaller(peer); err != nil {
-		wrapped := fmt.Errorf("rejected signing with key %s: %w", matched.Label, err)
-		a.audit.Sign(matched.Label, false, wrapped, peer)
-		return nil, wrapped
+		return nil, a.refused(matched.Label, refuse(reasonCallerDenied,
+			fmt.Errorf("rejected signing with key %s: %w", matched.Label, err)), peer)
 	}
 
 	// Per-key caller binding: when a key restricts its callers, the peer must
 	// also satisfy one of the key's own rules (in addition to the global
 	// policy above).
 	if len(matched.CallerRules) > 0 && !matchesAnyRule(matched.CallerRules, peer) {
-		wrapped := fmt.Errorf("rejected signing with key %s: caller not permitted for this key: %s (pid %d, signing_id=%q team_id=%q)",
-			matched.Label, peer.Path, peer.PID, peer.SigningID, peer.TeamID)
-		a.audit.Sign(matched.Label, false, wrapped, peer)
-		return nil, wrapped
+		return nil, a.refused(matched.Label, refuse(reasonKeyCallerDenied,
+			fmt.Errorf("rejected signing with key %s: caller not permitted for this key: %s (pid %d, signing_id=%q team_id=%q)",
+				matched.Label, peer.Path, peer.PID, peer.SigningID, peer.TeamID)), peer)
 	}
 
 	if err := a.policy.CheckRate(matched.Label); err != nil {
-		wrapped := fmt.Errorf("rejected signing with key %s: %w", matched.Label, err)
-		a.audit.Sign(matched.Label, false, wrapped, peer)
-		return nil, wrapped
+		return nil, a.refused(matched.Label, refuse(reasonRateLimited,
+			fmt.Errorf("rejected signing with key %s: %w", matched.Label, err)), peer)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -221,9 +218,8 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 
 	signer, err := ssh.NewSignerFromKey(matched)
 	if err != nil {
-		wrapped := fmt.Errorf("failed to create signer for key %s: %w", matched.Label, err)
-		a.audit.Sign(matched.Label, false, wrapped, peer)
-		return nil, wrapped
+		return nil, a.refused(matched.Label, refuse(reasonSignerError,
+			fmt.Errorf("failed to create signer for key %s: %w", matched.Label, err)), peer)
 	}
 
 	// Serialize the biometric prompt itself. Keys that do not require touch
@@ -240,9 +236,8 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 		if matched.RequireTouch {
 			a.noteBiometricOutcome(false, err)
 		}
-		wrapped := fmt.Errorf("sign with key %s: %w", matched.Label, classifySignError(err))
-		a.audit.Sign(matched.Label, false, wrapped, peer)
-		return nil, wrapped
+		return nil, a.refused(matched.Label,
+			fmt.Errorf("sign with key %s: %w", matched.Label, classifySignError(err)), peer)
 	}
 	if matched.RequireTouch {
 		a.noteBiometricOutcome(true, nil)

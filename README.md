@@ -40,6 +40,40 @@ touchid-agent -list
 touchid-agent -delete ssh
 ```
 
+## When signing is refused
+
+The SSH agent protocol cannot say why a request failed. Every refusal reaches
+the client as `agent refused operation`, whether you cancelled the prompt or
+no prompt was ever shown. The agent records the reason as a stable token in
+the audit log's `reason` field and in its own log (`reason=`):
+
+```bash
+tail -n 5 ~/Library/Logs/touchid-agent-audit.log | jq -r 'select(.success == false) | .ts + "  " + .reason'
+```
+
+| `reason` | Prompt shown | What happened | What to do |
+|----------|--------------|---------------|------------|
+| `mac_locked` | no | The screen was locked. Keys work only while the Mac is unlocked, and macOS cannot show Touch ID over the lock screen. | Unlock the Mac, then retry. |
+| `caller_denied` | no | The calling binary is not in the caller allowlist. | See [caller verification](docs/caller-verification.md). |
+| `key_caller_denied` | no | The key's `-key-callers` binding excludes this caller. | Use an allowed caller. |
+| `rate_limited` | no | More signatures than `-rate-limit` allows per minute. | Wait a minute. |
+| `system_auth_running` | no | A system prompt (unlock, password) held Touch ID. | Dismiss it, then retry. |
+| `biometry_lockout` | no | Touch ID is locked after failed attempts. | Unlock the Mac with your password. |
+| `biometry_unavailable` | no | This Mac has no Touch ID. | Use a `-no-touch` key. |
+| `biometry_not_enrolled` | no | No fingerprint is enrolled. | Enroll one in System Settings. |
+| `passcode_not_set` | no | The account has no login password. | Set one. |
+| `user_cancelled` | yes | The prompt was dismissed. macOS reports a prompt cancelled by a stuck biometric subsystem the same way. | Retry and tap. |
+| `preempted` | yes | Another Touch ID request took the sensor. | Retry. |
+| `system_cancelled` | yes | macOS withdrew the prompt. | Retry. |
+| `invalidated` | yes | The prompt was invalidated before it completed. | Retry. |
+| `signer_error`, `unknown` | — | Unclassified; the `error` field has the macOS error. | Read `error`. |
+
+`mac_locked` is by design, not a fault. An unattended session (a script, or
+a coding agent working while you are away) gets it for every request once the
+screen locks, and no retry helps until someone unlocks the Mac. The agent keeps
+no cache of approvals: each signature with a touch key asks again. See the
+[runbook](docs/runbook.md#signing-refused-with-no-prompt).
+
 ## Documentation
 
 Full documentation lives in [`docs/`](docs/). Common entry points:
