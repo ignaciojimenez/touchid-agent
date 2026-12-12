@@ -127,6 +127,10 @@ type signEvent struct {
 	PeerSigningID string `json:"peer_signing_id,omitempty"`
 	PeerCDHash    string `json:"peer_cdhash,omitempty"`
 	PeerSigned    bool   `json:"peer_signed,omitempty"`
+
+	// Why a signature was refused, as a stable token (refusal.go); empty on
+	// success. Error is for people, Reason is for scripts.
+	Reason string `json:"reason,omitempty"`
 }
 
 func (a *AuditLogger) Sign(label string, success bool, err error, peer Peer) {
@@ -153,6 +157,9 @@ func (a *AuditLogger) Sign(label string, success bool, err error, peer Peer) {
 	}
 	if err != nil {
 		rec.Error = err.Error()
+	}
+	if !success {
+		rec.Reason = refusalReason(err)
 	}
 	line, mErr := json.Marshal(rec)
 	if mErr != nil {

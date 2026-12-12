@@ -355,30 +355,31 @@ func classifySignError(err error) error {
 	// space matters: without it "Code=-2" also matches "Code=-25308".
 	laCode := func(code string) bool { return la && strings.Contains(msg, "Code="+code+" ") }
 
+	// Each result carries a reason token (refusal.go) for the audit record.
 	switch {
 	// Checked first: "Code=-25308" contains "Code=-2" as a substring.
 	case has("errSecInteractionNotAllowed", "Code=-25308", "unable to sign digest"):
-		return fmt.Errorf("touch ID was unavailable — the Mac was locked when this signature was requested. Secure Enclave keys are created accessible-when-unlocked (kSecAttrAccessibleWhenUnlockedThisDeviceOnly), so signing needs an unlocked session; note that display sleep locks immediately if you have lock-on-sleep set. Unlock and retry — the key itself is fine: %w", err)
+		return refuse(reasonMacLocked, fmt.Errorf("touch ID was unavailable — the Mac was locked when this signature was requested. Secure Enclave keys are created accessible-when-unlocked (kSecAttrAccessibleWhenUnlockedThisDeviceOnly), so signing needs an unlocked session; note that display sleep locks immediately if you have lock-on-sleep set. Unlock and retry — the key itself is fine: %w", err))
 	case laCode("-2") || has("userCancel", "User cancel", "LAError -2"):
-		return fmt.Errorf("touch ID authentication was cancelled: %w", err)
+		return refuse(reasonUserCancelled, fmt.Errorf("touch ID authentication was cancelled: %w", err))
 	case laCode("-4") && has("Canceled by another authentication"):
-		return fmt.Errorf("touch ID was taken over by another authentication request before this one completed; retry: %w", err)
+		return refuse(reasonPreempted, fmt.Errorf("touch ID was taken over by another authentication request before this one completed; retry: %w", err))
 	case laCode("-4") && has("System authentication is running"):
-		return fmt.Errorf("a system authentication (login, unlock or password prompt) was already using Touch ID; dismiss it and retry: %w", err)
+		return refuse(reasonSystemAuthRunning, fmt.Errorf("a system authentication (login, unlock or password prompt) was already using Touch ID; dismiss it and retry: %w", err))
 	case laCode("-4") || has("systemCancel"):
-		return fmt.Errorf("touch ID authentication was cancelled by the system; retry: %w", err)
+		return refuse(reasonSystemCancelled, fmt.Errorf("touch ID authentication was cancelled by the system; retry: %w", err))
 	case laCode("-9") || has("appCancel", "Invalidated by client"):
-		return fmt.Errorf("touch ID authentication was invalidated before it completed; retry: %w", err)
+		return refuse(reasonInvalidated, fmt.Errorf("touch ID authentication was invalidated before it completed; retry: %w", err))
 	case has("biometryNotAvailable", "LAError -6"):
-		return fmt.Errorf("touch ID hardware is not available on this Mac; use -no-touch for a key without biometric confirmation")
+		return refuse(reasonBiometryUnavailable, fmt.Errorf("touch ID hardware is not available on this Mac; use -no-touch for a key without biometric confirmation"))
 	case has("biometryNotEnrolled", "LAError -7"):
-		return fmt.Errorf("no fingerprints enrolled in Touch ID; enroll in System Settings > Touch ID, then retry")
+		return refuse(reasonBiometryNotEnrolled, fmt.Errorf("no fingerprints enrolled in Touch ID; enroll in System Settings > Touch ID, then retry"))
 	case has("biometryLockout", "LAError -8"):
-		return fmt.Errorf("touch ID is locked out after too many failed attempts; unlock your Mac with your password to recover Touch ID, then retry — the key on disk is valid")
+		return refuse(reasonBiometryLockout, fmt.Errorf("touch ID is locked out after too many failed attempts; unlock your Mac with your password to recover Touch ID, then retry — the key on disk is valid"))
 	case has("passcodeNotSet", "LAError -5"):
-		return fmt.Errorf("no system password set; Touch ID requires a login password — set one in System Settings > Users & Groups")
+		return refuse(reasonPasscodeNotSet, fmt.Errorf("no system password set; Touch ID requires a login password — set one in System Settings > Users & Groups"))
 	default:
-		return fmt.Errorf("sign: %w", err)
+		return refuse(reasonUnknown, fmt.Errorf("sign: %w", err))
 	}
 }
 
