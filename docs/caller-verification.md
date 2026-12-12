@@ -63,3 +63,27 @@ codesign --verify -R='anchor apple' /path/to/binary   # is it a genuine Apple OS
 The same flags map to Managed Preferences keys (`peer_check`,
 `allowed_callers`, `require_hardened_callers`) in the shipped
 `.mobileconfig`, so the policy can be pinned fleet-wide via MDM.
+
+## What the Touch ID dialog says
+
+Each prompt names what is being signed, the key, and the caller:
+
+| Request | Dialog line |
+|---------|-------------|
+| `git commit -S` | `sign a git commit or tag with key "sign", for ssh-keygen (Apple)` |
+| `ssh-keygen -Y sign -n file` | `sign a file with key "sign", for ssh-keygen (Apple)` |
+| `ssh git@github.com` | `log in as "git" with key "ssh", for ssh (Apple)` |
+| a binary nobody vouches for | `… for unverified /path/to/binary` |
+
+The cancel button reads **Deny**. The audit record keeps the same line as
+`purpose`, so the log shows what you approved or refused.
+
+The line holds only facts the agent can stand behind. What is being signed
+comes from the signed data itself (the SSHSIG namespace, or the user name in
+an SSH login), so a caller cannot make it say one thing and sign another. The
+caller is named by its code-signing identity from the audit token: `(Apple)`
+for an Apple OS binary, `(team …)` for a Developer ID, and the full path for
+anything else, since a name alone can be copied. The git repository, the ssh
+destination and the terminal app are left out: any process running as you can
+fake its arguments and working directory, and the dialog cannot mark text as
+unverified.

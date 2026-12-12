@@ -29,9 +29,11 @@ int se_public_key(
 // Sign a 32-byte SHA-256 digest with a previously-generated SE key blob.
 // digest_len must equal 32. The digest is treated as pre-hashed input;
 // CryptoKit will not re-hash it. Output is a DER-encoded ECDSA signature.
+// reason: UTF-8 text for the Touch ID dialog, or NULL/"" for the system text.
 int se_sign(
     const uint8_t *key_data, size_t key_data_len,
     const uint8_t *digest,   size_t digest_len,
+    const char *reason,
     uint8_t **sig_out,       size_t *sig_len,
     char **error_out
 );

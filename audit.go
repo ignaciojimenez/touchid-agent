@@ -131,9 +131,12 @@ type signEvent struct {
 	// Why a signature was refused, as a stable token (refusal.go); empty on
 	// success. Error is for people, Reason is for scripts.
 	Reason string `json:"reason,omitempty"`
+
+	// What was asked, in the words the Touch ID dialog showed (prompt.go).
+	Purpose string `json:"purpose,omitempty"`
 }
 
-func (a *AuditLogger) Sign(label string, success bool, err error, peer Peer) {
+func (a *AuditLogger) Sign(label, purpose string, success bool, err error, peer Peer) {
 	if a == nil {
 		return
 	}
@@ -154,6 +157,7 @@ func (a *AuditLogger) Sign(label string, success bool, err error, peer Peer) {
 		PeerSigningID: peer.SigningID,
 		PeerCDHash:    peer.CDHash,
 		PeerSigned:    peer.Signed,
+		Purpose:       purpose,
 	}
 	if err != nil {
 		rec.Error = err.Error()

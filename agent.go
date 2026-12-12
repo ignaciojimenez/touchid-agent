@@ -183,9 +183,10 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 	defer mu.Unlock()
 
 	debugf("Sign: matched key %s (touch=%v, peer=%s pid=%d)", matched.Label, matched.RequireTouch, peer.Path, peer.PID)
+	purpose := promptReason(data, matched.Label, peer)
 
 	if err := a.policy.CheckCaller(peer); err != nil {
-		return nil, a.refused(matched.Label, refuse(reasonCallerDenied,
+		return nil, a.refused(matched.Label, purpose, refuse(reasonCallerDenied,
 			fmt.Errorf("rejected signing with key %s: %w", matched.Label, err)), peer)
 	}
 
@@ -193,13 +194,13 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 	// also satisfy one of the key's own rules (in addition to the global
 	// policy above).
 	if len(matched.CallerRules) > 0 && !matchesAnyRule(matched.CallerRules, peer) {
-		return nil, a.refused(matched.Label, refuse(reasonKeyCallerDenied,
+		return nil, a.refused(matched.Label, purpose, refuse(reasonKeyCallerDenied,
 			fmt.Errorf("rejected signing with key %s: caller not permitted for this key: %s (pid %d, signing_id=%q team_id=%q)",
 				matched.Label, peer.Path, peer.PID, peer.SigningID, peer.TeamID)), peer)
 	}
 
 	if err := a.policy.CheckRate(matched.Label); err != nil {
-		return nil, a.refused(matched.Label, refuse(reasonRateLimited,
+		return nil, a.refused(matched.Label, purpose, refuse(reasonRateLimited,
 			fmt.Errorf("rejected signing with key %s: %w", matched.Label, err)), peer)
 	}
 
@@ -216,9 +217,9 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 		a.notify(fmt.Sprintf("Waiting for Touch ID — key %q", matched.Label))
 	}()
 
-	signer, err := ssh.NewSignerFromKey(matched)
+	signer, err := ssh.NewSignerFromKey(promptSigner{key: matched, reason: purpose})
 	if err != nil {
-		return nil, a.refused(matched.Label, refuse(reasonSignerError,
+		return nil, a.refused(matched.Label, purpose, refuse(reasonSignerError,
 			fmt.Errorf("failed to create signer for key %s: %w", matched.Label, err)), peer)
 	}
 
@@ -236,14 +237,14 @@ func (a *Agent) signFor(key ssh.PublicKey, data []byte, peer Peer) (*ssh.Signatu
 		if matched.RequireTouch {
 			a.noteBiometricOutcome(false, err)
 		}
-		return nil, a.refused(matched.Label,
+		return nil, a.refused(matched.Label, purpose,
 			fmt.Errorf("sign with key %s: %w", matched.Label, classifySignError(err)), peer)
 	}
 	if matched.RequireTouch {
 		a.noteBiometricOutcome(true, nil)
 	}
 	debugf("Sign: success for key %s", matched.Label)
-	a.audit.Sign(matched.Label, true, nil, peer)
+	a.audit.Sign(matched.Label, purpose, true, nil, peer)
 
 	peerDesc := fmt.Sprintf("pid %d", peer.PID)
 	if peer.Path != "" {

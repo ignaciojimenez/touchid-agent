@@ -19,7 +19,7 @@ func TestVerifyAuditChain_Intact(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
 	for i := 0; i < 3; i++ {
-		a.Sign("k", true, nil, Peer{PID: i + 1, Path: "/usr/bin/ssh"})
+		a.Sign("k", "", true, nil, Peer{PID: i + 1, Path: "/usr/bin/ssh"})
 	}
 	a.Close()
 
@@ -36,7 +36,7 @@ func TestVerifyAuditChain_DetectsTampering(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
 	for i := 0; i < 3; i++ {
-		a.Sign("k", true, nil, Peer{PID: i + 1, Path: "/usr/bin/ssh"})
+		a.Sign("k", "", true, nil, Peer{PID: i + 1, Path: "/usr/bin/ssh"})
 	}
 	a.Close()
 
@@ -60,7 +60,7 @@ func TestVerifyAuditChain_DetectsDeletion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
 	for i := 0; i < 4; i++ {
-		a.Sign("k", true, nil, Peer{PID: i + 1})
+		a.Sign("k", "", true, nil, Peer{PID: i + 1})
 	}
 	a.Close()
 
@@ -80,8 +80,8 @@ func TestVerifyAuditChain_DetectsDeletion(t *testing.T) {
 func TestVerifyAuditChain_AcrossRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("k", true, nil, Peer{PID: 1})
-	a.Sign("k", true, nil, Peer{PID: 2})
+	a.Sign("k", "", true, nil, Peer{PID: 1})
+	a.Sign("k", "", true, nil, Peer{PID: 2})
 	a.Close()
 
 	// New logger reopens the file and must continue the chain seamlessly.
@@ -89,7 +89,7 @@ func TestVerifyAuditChain_AcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Sign("k", true, nil, Peer{PID: 3})
+	b.Sign("k", "", true, nil, Peer{PID: 3})
 	b.Close()
 
 	res, _ := VerifyAuditChain(path)
@@ -127,7 +127,7 @@ func readLines(t *testing.T, path string) []string {
 
 func TestAuditLogger_NilSafe(t *testing.T) {
 	var a *AuditLogger
-	a.Sign("anything", true, nil, Peer{})
+	a.Sign("anything", "", true, nil, Peer{})
 	if err := a.Close(); err != nil {
 		t.Errorf("Close on nil should be nil, got %v", err)
 	}
@@ -139,7 +139,7 @@ func TestAuditLogger_WritesSuccessRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Sign("ssh", true, nil, Peer{PID: 1234, UID: 501})
+	a.Sign("ssh", "", true, nil, Peer{PID: 1234, UID: 501})
 	a.Close()
 
 	lines := readLines(t, path)
@@ -168,7 +168,7 @@ func TestAuditLogger_WritesSuccessRecord(t *testing.T) {
 func TestAuditLogger_WritesFailureRecord(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("ssh", false, errors.New("Touch ID cancelled"), Peer{})
+	a.Sign("ssh", "", false, errors.New("Touch ID cancelled"), Peer{})
 	a.Close()
 
 	lines := readLines(t, path)
@@ -188,7 +188,7 @@ func TestAuditLogger_WritesFailureRecord(t *testing.T) {
 func TestAuditLogger_OmitsZeroPeerFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("ssh", true, nil, Peer{})
+	a.Sign("ssh", "", true, nil, Peer{})
 	a.Close()
 
 	rec := map[string]any{}
@@ -205,7 +205,7 @@ func TestAuditLogger_OmitsZeroPeerFields(t *testing.T) {
 func TestAuditLogger_WritesCallerIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("sign", true, nil, Peer{
+	a.Sign("sign", "", true, nil, Peer{
 		PID: 5, UID: 501, Path: "/usr/bin/ssh-keygen",
 		TeamID: "ABC1234567", SigningID: "com.apple.ssh-keygen",
 		CDHash: "deadbeef", Signed: true,
@@ -231,7 +231,7 @@ func TestAuditLogger_WritesCallerIdentity(t *testing.T) {
 func TestAuditLogger_OmitsZeroCallerIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("ssh", true, nil, Peer{PID: 5, UID: 501, Path: "/usr/bin/ssh"})
+	a.Sign("ssh", "", true, nil, Peer{PID: 5, UID: 501, Path: "/usr/bin/ssh"})
 	a.Close()
 
 	rec := map[string]any{}
@@ -248,11 +248,11 @@ func TestAuditLogger_OmitsZeroCallerIdentity(t *testing.T) {
 func TestAuditLogger_AppendsToExistingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("first", true, nil, Peer{})
+	a.Sign("first", "", true, nil, Peer{})
 	a.Close()
 
 	b, _ := NewAuditLogger(path)
-	b.Sign("second", true, nil, Peer{})
+	b.Sign("second", "", true, nil, Peer{})
 	b.Close()
 
 	lines := readLines(t, path)
@@ -284,7 +284,7 @@ func TestAuditLogger_ConcurrentWrites(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			a.Sign("ssh", true, nil, Peer{PID: 1, UID: 1})
+			a.Sign("ssh", "", true, nil, Peer{PID: 1, UID: 1})
 		}()
 	}
 	wg.Wait()

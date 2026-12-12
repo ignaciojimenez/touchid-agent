@@ -315,7 +315,7 @@ func selfTestKey(key *Key, requireTouch bool) error {
 		fmt.Fprintln(os.Stderr, "Confirming Touch ID enforcement (please authenticate)...")
 	}
 	digest := sha256.Sum256([]byte("touchid-agent: creation self-test"))
-	sig, err := key.Sign(nil, digest[:], nil)
+	sig, err := key.signDigest(digest[:], `confirm that the new key "`+clean(key.Label)+`" needs Touch ID`)
 	if err != nil {
 		return classifySignError(err)
 	}

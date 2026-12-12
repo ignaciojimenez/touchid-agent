@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import LocalAuthentication
 import Security
 
 private func writeBytes(
@@ -92,12 +93,23 @@ private struct PrehashedDigest: Digest {
     static func == (lhs: PrehashedDigest, rhs: PrehashedDigest) -> Bool { lhs.bytes == rhs.bytes }
 }
 
+// A fresh context per signature, so no approval carries over to the next
+// one. It only sets what the Touch ID dialog says; nil keeps the system text.
+private func promptContext(_ reason: UnsafePointer<CChar>?) -> LAContext? {
+    guard let reason, reason.pointee != 0 else { return nil }
+    let context = LAContext()
+    context.localizedReason = String(cString: reason)
+    context.localizedCancelTitle = "Deny"
+    return context
+}
+
 @_cdecl("se_sign")
 public func se_sign(
     key_data: UnsafePointer<UInt8>,
     key_data_len: Int,
     digest: UnsafePointer<UInt8>,
     digest_len: Int,
+    reason: UnsafePointer<CChar>?,
     sig_out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>,
     sig_len: UnsafeMutablePointer<Int>,
     error_out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>
@@ -108,7 +120,8 @@ public func se_sign(
     }
     do {
         let blob = Data(bytes: key_data, count: key_data_len)
-        let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob)
+        let key = try SecureEnclave.P256.Signing.PrivateKey(
+            dataRepresentation: blob, authenticationContext: promptContext(reason))
         let dig = PrehashedDigest(bytes: Array(UnsafeBufferPointer(start: digest, count: digest_len)))
         let sig = try key.signature(for: dig)
         writeBytes(sig.derRepresentation, sig_out, sig_len)

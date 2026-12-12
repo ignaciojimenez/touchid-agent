@@ -18,7 +18,7 @@ import (
 // many are in flight at once, standing in for the window during which a Touch
 // ID prompt is on screen.
 func instrumentSign(k *Key, inFlight, maxSeen *int32, dwell time.Duration) {
-	k.signFn = func(_ string, _ []byte) ([]byte, error) {
+	k.signFn = func(_ string, _ []byte, _ string) ([]byte, error) {
 		n := atomic.AddInt32(inFlight, 1)
 		for {
 			m := atomic.LoadInt32(maxSeen)
@@ -97,7 +97,7 @@ func TestNoTouchSignsAreNotBlockedByTouchPrompt(t *testing.T) {
 	release := make(chan struct{})
 	entered := make(chan struct{})
 	var once sync.Once
-	touchKey.signFn = func(_ string, _ []byte) ([]byte, error) {
+	touchKey.signFn = func(_ string, _ []byte, _ string) ([]byte, error) {
 		once.Do(func() { close(entered) })
 		<-release
 		return []byte{0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01}, nil

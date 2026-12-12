@@ -61,7 +61,7 @@ func failingKey(t *testing.T, store *MockKeyStore, msg string) *Key {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k.signFn = func(string, []byte) ([]byte, error) { return nil, errors.New(msg) }
+	k.signFn = func(string, []byte, string) ([]byte, error) { return nil, errors.New(msg) }
 	return k
 }
 
@@ -150,7 +150,7 @@ func TestSuccessRecordHasNoReason(t *testing.T) {
 func TestAuditFailureWithoutReasonReadsUnknown(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audit.log")
 	a, _ := NewAuditLogger(path)
-	a.Sign("ssh", false, errors.New("plain"), Peer{})
+	a.Sign("ssh", "", false, errors.New("plain"), Peer{})
 	a.Close()
 	var rec map[string]any
 	json.Unmarshal([]byte(readLines(t, path)[0]), &rec)

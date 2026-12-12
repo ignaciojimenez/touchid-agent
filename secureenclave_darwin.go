@@ -29,19 +29,38 @@ type Key struct {
 	// CallerRules, when non-empty, restricts which callers may use this
 	// specific key (in addition to the global peer policy). Empty means any
 	// caller allowed by the global policy may use it.
-	CallerRules  []CallerRule
-	publicKey    *ecdsa.PublicKey
-	keyData      []byte
-	signFn       func(label string, digest []byte) ([]byte, error)
+	CallerRules []CallerRule
+	publicKey   *ecdsa.PublicKey
+	keyData     []byte
+	signFn      func(label string, digest []byte, reason string) ([]byte, error)
 }
 
 var publicKeyFromKeyData = sePublicKey
 
 func (k *Key) Public() crypto.PublicKey { return k.publicKey }
 
+// Sign signs with the system's own Touch ID dialog text.
 func (k *Key) Sign(_ io.Reader, digest []byte, _ crypto.SignerOpts) ([]byte, error) {
+	return k.signDigest(digest, "")
+}
+
+// promptSigner is one signature request: the key, and the line the Touch ID
+// dialog shows for it (promptReason). It is built per request, because a Key
+// is shared by every connection.
+type promptSigner struct {
+	key    *Key
+	reason string
+}
+
+func (p promptSigner) Public() crypto.PublicKey { return p.key.publicKey }
+
+func (p promptSigner) Sign(_ io.Reader, digest []byte, _ crypto.SignerOpts) ([]byte, error) {
+	return p.key.signDigest(digest, p.reason)
+}
+
+func (k *Key) signDigest(digest []byte, reason string) ([]byte, error) {
 	if k.signFn != nil {
-		return k.signFn(k.Label, digest)
+		return k.signFn(k.Label, digest, reason)
 	}
 	if len(digest) != 32 {
 		return nil, fmt.Errorf("digest must be 32 bytes (SHA-256), got %d", len(digest))
@@ -49,18 +68,24 @@ func (k *Key) Sign(_ io.Reader, digest []byte, _ crypto.SignerOpts) ([]byte, err
 	if len(k.keyData) == 0 {
 		return nil, errors.New("key has no associated blob")
 	}
-	return seSign(k.keyData, digest)
+	return seSign(k.keyData, digest, reason)
 }
 
-func seSign(keyData, digest []byte) ([]byte, error) {
+func seSign(keyData, digest []byte, reason string) ([]byte, error) {
 	var (
-		sigOut *C.uint8_t
-		sigLen C.size_t
-		errStr *C.char
+		sigOut  *C.uint8_t
+		sigLen  C.size_t
+		errStr  *C.char
+		cReason *C.char
 	)
+	if reason != "" {
+		cReason = C.CString(reason)
+		defer C.free(unsafe.Pointer(cReason))
+	}
 	rc := C.se_sign(
 		(*C.uint8_t)(unsafe.Pointer(&keyData[0])), C.size_t(len(keyData)),
 		(*C.uint8_t)(unsafe.Pointer(&digest[0])), C.size_t(len(digest)),
+		cReason,
 		&sigOut, &sigLen, &errStr,
 	)
 	if rc != 0 {

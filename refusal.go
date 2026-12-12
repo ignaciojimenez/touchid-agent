@@ -78,8 +78,8 @@ func refusalReason(err error) string {
 
 // refused records a refused signature in the audit log and the agent log,
 // and returns err for the caller to hand back to the SSH client.
-func (a *Agent) refused(label string, err error, peer Peer) error {
-	a.audit.Sign(label, false, err, peer)
+func (a *Agent) refused(label, purpose string, err error, peer Peer) error {
+	a.audit.Sign(label, purpose, false, err, peer)
 	caller := "unidentified caller"
 	if peer.Path != "" {
 		caller = filepath.Base(peer.Path)
