@@ -48,7 +48,7 @@ func (m *MockKeyStore) Generate(label string, requireTouch bool, callerRules ...
 		RequireTouch: requireTouch,
 		CallerRules:  callerRules,
 		publicKey:    &priv.PublicKey,
-		signFn: func(_ string, digest []byte) ([]byte, error) {
+		signFn: func(_ string, digest []byte, _ string) ([]byte, error) {
 			return ecdsa.SignASN1(rand.Reader, priv, digest)
 		},
 	}
