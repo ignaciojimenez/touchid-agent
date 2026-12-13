@@ -82,7 +82,7 @@ func TestPromptReason(t *testing.T) {
 // A caller picks the namespace and the remote user, and a binary can have
 // any name. None of it may reorder or break the line the user reads.
 func TestPromptReasonCleansCallerText(t *testing.T) {
-	got := promptReason(sshsigBlob("git‮elif\n"), "k\x00ey", Peer{Path: "/tmp/a\nb​c"})
+	got := promptReason(sshsigBlob("git\u202eelif\n"), "k\x00ey", Peer{Path: "/tmp/a\nb\u200bc"})
 	want := `sign "gitelif" data with key "key", for unverified /tmp/abc`
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
