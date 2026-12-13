@@ -75,8 +75,10 @@ Each prompt names what is being signed, the key, and the caller:
 | `ssh git@github.com` | `log in as "git" with key "ssh", for ssh (Apple)` |
 | a binary nobody vouches for | `… for unverified /path/to/binary` |
 
-The cancel button reads **Deny**. The audit record keeps the same line as
-`purpose`, so the log shows what you approved or refused.
+macOS shows the line as `touchid-agent is trying to <line>.`, followed by
+"Touch ID to allow this." The cancel button reads **Deny**. The audit record
+keeps the same line as `purpose`, so the log shows what you approved or
+refused.
 
 The line holds only facts the agent can stand behind. What is being signed
 comes from the signed data itself (the SSHSIG namespace, or the user name in
